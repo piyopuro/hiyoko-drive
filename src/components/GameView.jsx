@@ -1925,7 +1925,25 @@ function GameView() {
         entry.cancelTimer = 0;
         soundManagerRef.current.play("uiButtonTap");
       }
+/*
+    //ひよこのおうちを触ったかな？
+    if (
+      isPointInsideHiyokoHouse(
+        worldPosition.x,
+        worldPosition.y,
+        hiyokoHouseRef.current
+      )
+    ) {
+      startHiyokoHouseEvent(
+        house,
+        cameraRef.current,
+        now,
+        startCameraMoveZoom,
+        soundManagerRef.current
+      );
 
+      return;
+    }*/
       // ボタン以外はマップ操作×
       return;
     }
@@ -3831,23 +3849,6 @@ function GameView() {
           onPointerCancel={handlePointerUp}
         />
 
-        {!isHomeMode && (
-          <button
-            type="button"
-            onClick={() => setIsHomeMode(true)}
-            style={{
-              position: "absolute",
-              top: 20 * scale,
-              left: 20 * scale,
-              zIndex: 100,
-              padding: "5px 5px",
-              fontSize: 30 * scale,
-              cursor: "pointer",
-            }}
-          >
-            🐥おうち試作
-          </button>
-        )}
         <div
           ref={fpsDisplayRef}
           className="fps"

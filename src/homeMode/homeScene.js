@@ -9,12 +9,15 @@ import {
 //===========================================
 // おうちの3Dシーンを作る
 //===========================================
-export function createHomeScene(
+export function createHomeScene({
   mountElement,
   homeImages,
-  onWindowTap,
-  onWindowZoomComplete
-) {
+  onCameraMoveStart,
+  onCameraMoveComplete,
+  onWindowEventStart,
+  onWindowEventEnd,
+  onSkyEventStart,
+}) {
 
   //===========================================
   // シーン・カメラ・描画装置
@@ -256,7 +259,13 @@ export function createHomeScene(
   //===========================================
 
   let cameraMove = null;
-  let isWindowZooming = false;
+  // 現在の画面状態
+  let sceneMode = "room";
+  // "room"        : 通常のおうち
+  // "windowZoom"  : 窓イベントへのズーム中
+  // "windowEvent" : 窓イベント中
+  // "skyZoom"     : 空イベントへのズーム中
+  // "sky"         : 空イベント中
 
   // カメラを指定位置へ移動させる
   function moveCameraTo({
@@ -268,6 +277,8 @@ export function createHomeScene(
 
     // すでに移動中なら新しい移動を開始しない
     if (cameraMove) return false;
+
+    onCameraMoveStart?.();
 
     cameraMove = {
       startPosition: camera.position.clone(),
@@ -302,7 +313,7 @@ export function createHomeScene(
       lookAt: HOME_CAMERA_DEFAULT.lookAt,
       duration,
       onComplete: () => {
-        isWindowZooming = false;
+        sceneMode = "room";
       },
     });
 
@@ -350,7 +361,8 @@ export function createHomeScene(
 
       cameraMove = null;
 
-      callback?.();
+      onCameraMoveComplete?.();   // カメラ移動完了時の共通処理
+      callback?.();               // 移動先ごとの個別処理
     }
   }
 
@@ -360,36 +372,103 @@ export function createHomeScene(
   //===========================================
 
   function startWindowEvent() {
-
-    if (isWindowZooming || cameraMove) return;
-
-    isWindowZooming = true;
+    if (sceneMode !== "room" || cameraMove) return;
+    sceneMode = "windowZoom";
 
     // 窓の位置へカメラを移動
     moveCameraTo({
+      position: { x: activeWindow.x, y: activeWindow.y, z: 1350, },
+      lookAt: { x: activeWindow.x, y: activeWindow.y, z: 0, },
+      duration: 0.8,
+
+      // ズーム完了?
+      onComplete: () => {
+        sceneMode = "windowEvent";
+      },
+    });
+
+    // HomeMode.jsx に窓イベント開始を通知
+    onWindowEventStart?.();
+
+  }
+
+  //===========================================
+  // 空イベント開始
+  //===========================================
+  function startSkyEvent() {
+    if (sceneMode !== "windowEvent" || cameraMove) return;
+
+    sceneMode = "skyZoom";
+
+    // 窓を中心にさらにズーム
+    moveCameraTo({
       position: {
-        x: 0,
-        y: 720,
-        z: 1350,
+        x: activeWindow.x,
+        y: activeWindow.y,
+        z: 500,
       },
 
       lookAt: {
-        x: 0,
-        y: 720,
+        x: activeWindow.x,
+        y: activeWindow.y,
         z: 0,
       },
 
       duration: 0.8,
 
-      // ズーム完了?
       onComplete: () => {
-        onWindowZoomComplete?.();
-      }
+
+        // 部屋のオブジェクトを非表示
+        wall.visible = false;
+        windowFrame.visible = false;
+        floor.visible = false;
+
+        sceneMode = "sky";
+
+        // HomeMode.jsx に空イベント開始を通知
+        onSkyEventStart?.();
+      },
     });
+  }
 
-    // HomeMode.jsx に窓イベント開始を通知
-    onWindowTap?.();
 
+  //===========================================
+  // 空イベントから窓イベントへ戻す係
+  //===========================================
+  function returnToWindowEvent() {
+    // 空イベント中、または戻り移動中以外は処理しない
+    if (sceneMode !== "sky" || cameraMove) {
+      return;
+    }
+
+    // 戻り移動中
+    sceneMode = "skyReturn";
+
+    // 壁・窓枠・床を再表示
+    wall.visible = true;
+    windowFrame.visible = true;
+    floor.visible = true;
+
+    // 窓イベントのカメラ位置へ戻る
+    moveCameraTo({
+      position: {
+        x: activeWindow.x,
+        y: activeWindow.y,
+        z: 1350,
+      },
+
+      lookAt: {
+        x: activeWindow.x,
+        y: activeWindow.y,
+        z: 0,
+      },
+
+      duration: 0.8,
+
+      onComplete: () => {
+        sceneMode = "windowEvent";
+      },
+    });
   }
 
 
@@ -399,8 +478,16 @@ export function createHomeScene(
 
   function handlePointerDown(event) {
 
-    // すでにイベント中なら無視
-    if (isWindowZooming || cameraMove) return;
+    // カメラ移動中は入力を受け付けない
+    if (cameraMove) return false;
+
+    // 通常のおうち・窓イベント以外では無視
+    if (
+      sceneMode !== "room" &&
+      sceneMode !== "windowEvent"
+    ) {
+      return false;
+    }
 
     const rect = renderer.domElement.getBoundingClientRect();
 
@@ -422,16 +509,34 @@ export function createHomeScene(
     );
 
     if (intersections.length > 0) {
-
       const intersection = intersections[0];
 
       // 窓の開口部内か確認
       if (isInsideWindowOpening(intersection.uv)) {
-        startWindowEvent();
+        if (sceneMode === "room") {
+          startWindowEvent();
+        }
+
+        else if (sceneMode === "windowEvent") {
+          startSkyEvent();
+        }
+
         return true;
       }
+      return false;
     }
-    return false;
+
+    //窓以外をタップ
+    else {
+      if (sceneMode === "windowEvent") {
+        sceneMode = "room";
+        resetCamera();
+        onWindowEventEnd?.();
+        return true;
+      }
+
+      return false;
+    }
   }
 
 
@@ -469,7 +574,7 @@ export function createHomeScene(
     floorMaterial.dispose();
 
     // 自作した壁用マスクテクスチャ
-    wallAlphaTexture.dispose();
+    wallAlphaTexture.alphaMap?.dispose();
 
     // 描画装置
     renderer.dispose();
@@ -489,6 +594,7 @@ export function createHomeScene(
     setWindowShape,
     updateRoom,
     updateHomeEvent,
+    returnToWindowEvent,
     moveCameraTo,
     resetCamera,
     handlePointerDown,

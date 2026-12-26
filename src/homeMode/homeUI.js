@@ -13,6 +13,14 @@ const HOME_UI_CONFIG = {
     display: "always",
   },
 
+  skyExit: {
+    x: 1696,
+    y: 32,
+    width: 192,
+    height: 192,
+    display: "skyEvent",
+  },
+
   dayNight: {
     x: 1620,
     y: 624,
@@ -59,6 +67,7 @@ export function createHomeUI(
     onShapeChange,
     onDayNightChange,
     onButtonPress,
+    onSkyEventEnd,
     onExit,
   } = {}
 ) {
@@ -260,6 +269,18 @@ export function createHomeUI(
 
     }
 
+    //-------------
+    // 空イベント終了ボタン
+    //-------------
+    if (shouldShowUI("skyExit")) {
+      drawSprite(
+        homeImages.houseCancelButton.image,
+        0,
+        0,
+        HOME_UI_CONFIG.skyExit
+      );
+    }
+
   }
 
 
@@ -291,7 +312,18 @@ export function createHomeUI(
       return true;
     }
 
+    //-------------
+    // 空イベント終了ボタン
+    //-------------
+    if (
+      shouldShowUI("skyExit") &&
+      isInside(x, y, HOME_UI_CONFIG.skyExit)
+    ) {
+      onButtonPress?.(); // ボタン音
+      onSkyEventEnd?.(); // 空イベント終了係を呼ぶ
 
+      return true;
+    }
 
     //-------------
     // 昼夜ボタン

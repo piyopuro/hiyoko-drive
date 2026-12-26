@@ -6,7 +6,8 @@ import {
 import {
   createSkyState,
   updateSky,
-  drawSky
+  drawSky,
+  handleSkyTap,
 } from "../homeMode/homeSky";
 import { createHomeScene } from "../homeMode/homeScene";
 import { createHomeUI } from "../homeMode/homeUI";
@@ -94,27 +95,59 @@ function HomeMode({ onExit, onReady, scale, soundManager }) {
           onButtonPress: () => {
             soundManager.play("uiButtonTap");
           },
-
+          // 空イベント終了
+          onSkyEventEnd: () => {
+            endSkyEvent();
+          },
           // おうちから退出
           onExit,
         }
       );
 
       //3Dのお部屋を作る
-      homeScene = createHomeScene(
-        mountRef.current,
+      homeScene = createHomeScene({
+        mountElement: mountRef.current,
         homeImages,
-        () => {
+
+        onCameraMoveStart: () => {
+          homeUI.hide();
+        },
+        onCameraMoveComplete: () => {
+          homeUI.show();
+        },
+
+        onWindowEventStart: () => {
           homeStateRef.current.event = "window";
           homeUI.setActiveEvent("window");
-          //家具選択音
-          soundManager.play("furnitureSelect01");
+          soundManager.play("furnitureSelect01");          //家具選択音
         },
-        // ズーム完了
-        () => {
-          homeUI.show();
-        }
-      );
+        onWindowEventEnd: () => {
+          homeStateRef.current.event = null;
+          homeUI.setActiveEvent(null);
+        },
+
+        onSkyEventStart: () => {
+          homeStateRef.current.scene = "sky";
+          homeStateRef.current.event = "sky";
+          skyStateRef.current.eventActive = true;
+          homeUI.setActiveEvent("sky");
+        },
+      });
+
+      //===========================================
+      // 空イベント終了係
+      //===========================================
+      function endSkyEvent() {
+        // 空イベントを終了
+        skyStateRef.current.eventActive = false;
+
+        homeStateRef.current.scene = "room";
+        homeStateRef.current.event = "window";
+        homeUI.setActiveEvent("window");
+
+        // 3Dのお部屋を窓イベントの位置へ戻す
+        homeScene.returnToWindowEvent();
+      }
 
       //===========================================
       // 入力の振り分け
@@ -125,7 +158,25 @@ function HomeMode({ onExit, onReady, scale, soundManager }) {
         const uiHandled = homeUI.handlePointerDown(event);
         if (uiHandled) return;
 
-        // ② UIでなければ3Dのお部屋に渡す
+        // ② 空イベント中の入力
+        if (homeStateRef.current.scene === "sky") {
+          const rect = skyCanvasRef.current.getBoundingClientRect();
+
+          // ブラウザ座標を空Canvasの座標に変換
+          const x = (event.clientX - rect.left) * (1920 / rect.width);
+          const y = (event.clientY - rect.top) * (1440 / rect.height);
+
+          handleSkyTap(
+            skyStateRef.current,
+            x,
+            y,
+            soundManager
+          );
+
+          return;
+        }
+
+        // ③ 空イベントでなければ3Dのお部屋へ
         homeScene.handlePointerDown(event);
       }
 
@@ -149,7 +200,8 @@ function HomeMode({ onExit, onReady, scale, soundManager }) {
         updateSky(
           skyStateRef.current,
           now,
-          deltaTime
+          deltaTime,
+          soundManager
         );
 
         // お部屋の更新

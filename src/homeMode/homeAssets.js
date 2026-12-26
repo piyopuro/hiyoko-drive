@@ -2,13 +2,14 @@ import * as THREE from "three";
 
 // おうちモードで使用する画像一覧
 const HOME_IMAGE_NAMES = [
-  "houseOutButton",
+  "houseOutButton", "houseCancelButton",
 
-  "skyNight", "star01", "moon01", "moon02",
+  "skyNight", "star01", "starGlow","moon01", "moon02",
 
   "skyDay", "skyCloudy",
   "sun01", "sun02", "cloud01", "cloudEffect",
   "rain01", "rain02",
+  "tEffect01",
 
   "houseWall02", "houseFloor01",
 
@@ -20,20 +21,32 @@ const HOME_IMAGE_NAMES = [
 ];
 //おうちモード用効果音一覧
 const HOME_SOUND_NAMES = [
-    "furnitureSelect01",
-    "uiButtonTap",
-    "dayNightSwitch",
-  ];
+  "furnitureSelect01",
+  "uiButtonTap",
+  "dayNightSwitch",
+
+  "cloud","sun","rain","rainbow",
+  "star01", "star02","star03","shootingStar",
+  "moon01","moon02","moon03",
+  "moonPhase01","moonPhase02","moonPhase03","moonPhase04","moonPhase05",
+];
 
 
-  // 画像の保存先
-  const HOME_IMAGE_PATH = `${import.meta.env.BASE_URL}images/homeMode/`;
+// 画像の保存先
+const HOME_IMAGE_PATH = `${import.meta.env.BASE_URL}images/homeMode/`;
 
-  const textureCache = new Map();
+// おうちモード内で保存先が異なる画像
+const HOME_IMAGE_PATHS = {
+  houseCancelButton: `${import.meta.env.BASE_URL}images/`,
+  tEffect01: `${import.meta.env.BASE_URL}images/`,
+};
+
+const textureCache = new Map();
 
 // テクスチャを取得する
 async function getCachedTexture(name, extension = ".webp") {
-    const path = `${HOME_IMAGE_PATH}${name}${extension}`;
+  const imagePath = HOME_IMAGE_PATHS[name] ?? HOME_IMAGE_PATH;
+  const path = `${imagePath}${name}${extension}`;
 
   // すでに読み込み済みならキャッシュを返す
   if (!textureCache.has(path)) {
@@ -82,7 +95,7 @@ export async function loadHomeImages() {
 
 // おうちモードの効果音を読み込む
 export async function loadHomeSounds(soundManager) {
-    await Promise.all(
+  await Promise.all(
     HOME_SOUND_NAMES.map((name) =>
       soundManager.load(
         name,
