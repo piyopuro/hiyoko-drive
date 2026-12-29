@@ -1962,9 +1962,13 @@ function GameView() {
     addDebugLog("CLICK RECEIVED");
 
 
-    //おうちモード中は無効
-    if (isHomeModeRef.current) return;
+    // おうちモード中は無効
+    if (isHomeModeRef.current) {
+      addDebugLog("STOP: HOME MODE");
+      return;
+    }
 
+    addDebugLog("CHECK 1: HOME MODE OK");
 
     //座標チェック（スクリーン座標）
 
@@ -2048,26 +2052,39 @@ function GameView() {
     const audioPreparation = audioActivationPromiseRef.current;
 
     if (audioPreparation) {
+      addDebugLog("WAIT: AUDIO PREPARATION");
       await audioPreparation;
+      addDebugLog("AUDIO PREPARATION DONE");
     }
+
+    addDebugLog("CHECK 2: AUDIO OK");
 
     //2本目以降の指の操作を無効
     if (
       ignoredPointerIdsRef.current.has(event.pointerId)
     ) {
+
+      addDebugLog(
+        `STOP: IGNORED POINTER / ID:${event.pointerId}`
+      );
+
       ignoredPointerIdsRef.current.delete(event.pointerId);
       return;
     }
 
 
+    addDebugLog(
+      `CHECK 3: POINTER OK / ID:${event.pointerId}`
+    );
+
     //直前の操作がドラッグならクリックしない
     if (cameraDragRef.current.wasDragging) {
 
-      addDebugLog("CLICK CANCELLED: DRAG");
+      addDebugLog("STOP: DRAG");
       cameraDragRef.current.wasDragging = false;
       return;
     }
-    addDebugLog("CLICK PROCESSING");
+    addDebugLog("CHECK 4: DRAG OK");
 
     //世界座標を取得
     const worldPosition = screenToWorld(
@@ -2076,6 +2093,8 @@ function GameView() {
       cameraRef.current
     );
 
+    addDebugLog("CHECK 5: WORLD POSITION OK");
+    
     const now = performance.now();
 
 
