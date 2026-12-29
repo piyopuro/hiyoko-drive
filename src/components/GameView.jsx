@@ -1965,10 +1965,35 @@ function GameView() {
     //おうちモード中は無効
     if (isHomeModeRef.current) return;
 
+
     //座標チェック（スクリーン座標）
 
-    const x = event.nativeEvent.offsetX / scale;
-    const y = event.nativeEvent.offsetY / scale;
+    const native = event.nativeEvent;
+    const rect = event.currentTarget.getBoundingClientRect();
+
+    const x = native.offsetX / scale;
+    const y = native.offsetY / scale;
+
+    // 別方式で計算した座標
+    const rectX =
+      (native.clientX - rect.left) / rect.width * 1920;
+
+    const rectY =
+      (native.clientY - rect.top) / rect.height * 1440;
+
+    addDebugLog(
+      `CLICK座標 offset: ${x.toFixed(1)}, ${y.toFixed(1)}`
+    );
+
+    addDebugLog(
+      `CLICK座標 rect: ${rectX.toFixed(1)}, ${rectY.toFixed(1)}`
+    );
+
+    addDebugLog(
+      `wasDragging: ${cameraDragRef.current.wasDragging}`
+    );
+
+
 
     const house = hiyokoHouseRef.current;
 
@@ -2037,9 +2062,12 @@ function GameView() {
 
     //直前の操作がドラッグならクリックしない
     if (cameraDragRef.current.wasDragging) {
+
+      addDebugLog("CLICK CANCELLED: DRAG");
       cameraDragRef.current.wasDragging = false;
       return;
     }
+    addDebugLog("CLICK PROCESSING");
 
     //世界座標を取得
     const worldPosition = screenToWorld(
@@ -3971,7 +3999,7 @@ function GameView() {
         >
           FPS: --
         </div>
-        
+
         <div
           ref={debugDisplayRef}
           className="debugDisplay"
