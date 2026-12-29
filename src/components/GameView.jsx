@@ -47,6 +47,17 @@ import {
   drawVehicleMenu,
 } from "../game/vehicleMenu";
 
+//ごはんメニュー関係者
+import {
+  getFoodMenuPanelRect,
+  isTapFoodMenuTag,
+  toggleFoodMenu,
+  updateFoodMenu,
+  drawFoodMenu,
+  drawFoodMenuTab,
+} from "../game/others/feeding";
+
+
 //ひよこカー関係者
 import {
   TrafficCar,
@@ -407,6 +418,14 @@ function GameView() {
   const vehicleSelectEffectRef = useRef({
     type: null,
     startTime: 0,
+  });
+
+  const foodMenuRef = useRef({
+    isOpen: false,
+    startTime: 0,
+    startProgress: 0,
+    targetProgress: 0,
+    progress: 0,
   });
 
 
@@ -1052,6 +1071,12 @@ function GameView() {
     const menu = vehicleMenuRef.current;
     const menuIsVisible = menu.isOpen || menu.progress > 0;
     if (menuIsVisible) {
+      return;
+    }
+
+    // ごはんメニュー表示中はマップ操作を開始しない
+    const foodMenu = foodMenuRef.current;
+    if (foodMenu.isOpen || foodMenu.progress > 0) {
       return;
     }
 
@@ -1925,25 +1950,25 @@ function GameView() {
         entry.cancelTimer = 0;
         soundManagerRef.current.play("uiButtonTap");
       }
-/*
-    //ひよこのおうちを触ったかな？
-    if (
-      isPointInsideHiyokoHouse(
-        worldPosition.x,
-        worldPosition.y,
-        hiyokoHouseRef.current
-      )
-    ) {
-      startHiyokoHouseEvent(
-        house,
-        cameraRef.current,
-        now,
-        startCameraMoveZoom,
-        soundManagerRef.current
-      );
-
-      return;
-    }*/
+      /*
+          //ひよこのおうちを触ったかな？
+          if (
+            isPointInsideHiyokoHouse(
+              worldPosition.x,
+              worldPosition.y,
+              hiyokoHouseRef.current
+            )
+          ) {
+            startHiyokoHouseEvent(
+              house,
+              cameraRef.current,
+              now,
+              startCameraMoveZoom,
+              soundManagerRef.current
+            );
+      
+            return;
+          }*/
       // ボタン以外はマップ操作×
       return;
     }
@@ -2079,6 +2104,39 @@ function GameView() {
     if (isCarrierUnloading) {
       return;
     }
+
+    //=================================
+    // ごはんメニューの開閉
+    //=================================
+    const foodMenu = foodMenuRef.current;
+    const foodMenuVisible = foodMenu.isOpen || foodMenu.progress > 0;
+
+    // ごはん付箋をタップしたら開閉
+    if (isTapFoodMenuTag(x, y, foodMenu)) {
+      soundManagerRef.current.play("menuOpen01");
+
+      // 車メニューと同時に開かないようにする
+      const vehicleMenu = vehicleMenuRef.current;
+      if (!foodMenu.isOpen && (vehicleMenu.isOpen || vehicleMenu.progress > 0)) {
+        toggleVehicleMenu(now, vehicleMenu);
+      }
+
+      toggleFoodMenu(now, foodMenu);
+      return;
+    }
+
+    // ごはんメニューが開いている間は、パネル外タップで閉じる
+    if (foodMenuVisible) {
+      const panelRect = getFoodMenuPanelRect(foodMenu);
+      if (isPointInsideRect(x, y, panelRect)) {
+        // 現段階ではパネル内に選択項目はまだない
+        return;
+      }
+
+      toggleFoodMenu(now, foodMenu);
+      return;
+    }
+
 
     //付箋おさわりチェック
     const tabRect = getVehicleMenuTabRect(vehicleMenuRef.current);
@@ -3123,7 +3181,19 @@ function GameView() {
         imagesRef.current.menuTag01
       );
     }
+    //ごはんメニュー描画（背景→付箋の順）
+    drawFoodMenu(
+      ctx,
+      foodMenuRef.current,
+      imagesRef.current
+    );
+    drawFoodMenuTab(
+      ctx,
+      foodMenuRef.current,
+      imagesRef.current.menuTag_f01
+    );
 
+    //たまごイベント
     drawEggEvent(
       ctx,
       imagesRef.current.eggEvent01,
@@ -3481,6 +3551,7 @@ function GameView() {
           soundManagerRef.current
         );
         updateVehicleMenu(now, vehicleMenuRef.current);
+        updateFoodMenu(now, foodMenuRef.current);
         updateCrossing(now, railwayRef.current.crossing);
         updateTrain(
           now,
@@ -3602,11 +3673,10 @@ function GameView() {
       "eggEvent01", "eggEvent02",
       "eggEventEffect01", "eggEventEffect02",
 
-
+      "menuBackground_f01", "menuTag_f01",
+      "f_onigiri01", "f_cookie", "f_corn",
 
       "houseInButton", "houseCancelButton",
-
-
 
     ];
 
