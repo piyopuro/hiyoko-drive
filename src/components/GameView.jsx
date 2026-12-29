@@ -545,7 +545,9 @@ function GameView() {
   const animationTimerRef = useRef(0);
 
 
-  //======== FPS管理人たち ========
+
+  //======== デバッグ情報管理人たち ========
+
   const fpsRef = useRef(null);
   const fpsDataRef = useRef({
     lastReportTime: performance.now(),
@@ -556,6 +558,35 @@ function GameView() {
   });
   const fpsDisplayRef = useRef(null);
 
+  // デバッグ表示
+  const debugDisplayRef = useRef(null);
+  const debugLogsRef = useRef([]);
+
+  // デバッグログ記録
+  function addDebugLog(message) {
+    const time = new Date().toLocaleTimeString(
+      "ja-JP",
+      {
+        hour12: false,
+        fractionalSecondDigits: 3,
+      }
+    );
+
+    debugLogsRef.current.push(
+      `${time}  ${message}`
+    );
+
+    // 最新8件だけ残す
+    if (debugLogsRef.current.length > 8) {
+      debugLogsRef.current.shift();
+    }
+
+    // 画面に反映
+    if (debugDisplayRef.current) {
+      debugDisplayRef.current.textContent =
+        debugLogsRef.current.join("\n");
+    }
+  }
   ////////////////////////////////////////////////////////////////////////
   //
   //                    ココから職人たち
@@ -1059,6 +1090,12 @@ function GameView() {
 
   //指、置いた。
   function handlePointerDown(event) {
+
+    addDebugLog(
+      `POINTER DOWN / ${event.pointerType} / ID:${event.pointerId}`
+    );
+
+
     //おうちモード中は無効
     if (isHomeModeRef.current) return;
     // おうちイベント中はマップ操作禁止
@@ -1662,6 +1699,11 @@ function GameView() {
 
   //指、離した。（キャンセル含む）
   function handlePointerUp(event) {
+
+    addDebugLog(
+      `POINTER UP / ${event.pointerType} / ID:${event.pointerId}`
+    );
+
     //おうちモード中は無効
     if (isHomeModeRef.current) return;
     // おうちイベント中はマップ操作禁止
@@ -1916,6 +1958,10 @@ function GameView() {
 
   //タップ
   async function handleClick(event) {
+
+    addDebugLog("CLICK RECEIVED");
+
+
     //おうちモード中は無効
     if (isHomeModeRef.current) return;
 
@@ -3924,6 +3970,13 @@ function GameView() {
           className="fps"
         >
           FPS: --
+        </div>
+        
+        <div
+          ref={debugDisplayRef}
+          className="debugDisplay"
+        >
+          DEBUG WAITING...
         </div>
 
         <div className="version">
