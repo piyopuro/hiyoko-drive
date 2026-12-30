@@ -69,25 +69,45 @@ class SoundManager {
     delete this.arrayBuffers[name];
   }
 
-  async resume() {
+  async resume(onProgress = () => { }) {
     const audioContext = this.getAudioContext();
 
+    onProgress(`AUDIO STATE: ${audioContext.state}`);
+
     if (audioContext.state === "suspended") {
+      onProgress("A: RESUME START");
+
       await audioContext.resume();
+
+      onProgress(`A: RESUME DONE / ${audioContext.state}`);
+    } else {
+      onProgress("A: SKIPPED");
     }
 
     // fetch待ち
+    const loadingNames = Object.keys(this.loadingPromises);
+
+    onProgress(`B: FETCH WAIT / ${loadingNames.length}`);
+
     await Promise.all(Object.values(this.loadingPromises));
+
+    onProgress("B: FETCH DONE");
 
     // 取得済みの音をまとめてデコード
     const names = Object.keys(this.arrayBuffers);
 
+    onProgress(`C: DECODE START / ${names.length}`);
+
     await Promise.all(
-      names.map((name) => this.decode(name))
+      names.map(async (name) => {
+        //onProgress(`DECODE: ${name}`);
+        await this.decode(name);
+        //onProgress(`DECODE DONE: ${name}`);
+      })
     );
 
+    onProgress("C: DECODE ALL DONE");
   }
-
 
   play(name) {
     const audioBuffer = this.buffers[name];

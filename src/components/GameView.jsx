@@ -506,25 +506,36 @@ function GameView() {
   // AudioContextが必要なときだけ再開・準備する
   function activateAudioIfNeeded() {
 
+    addDebugLog("ACTIVATE: ENTER");
     // すでに準備処理中なら、その処理を共有
     if (audioActivationPromiseRef.current) {
+      addDebugLog("ACTIVATE: ALREADY RUNNING");
       return audioActivationPromiseRef.current;
     }
 
     const audioContext =
       soundManagerRef.current.getAudioContext();
 
+    addDebugLog(
+      `ACTIVATE: STATE ${audioContext.state}`
+    );
+
     // 準備済みで、AudioContextも動いているなら何もしない
     if (
       audioReadyRef.current &&
       audioContext.state === "running"
     ) {
+      addDebugLog("ACTIVATE: ALREADY READY");
       return null;
     }
 
+    addDebugLog("ACTIVATE: START RESUME");
+
     // 初回、または停止していた場合は準備する
     const activationPromise = soundManagerRef.current
-      .resume()
+      .resume((stage) => {
+        addDebugLog(stage);
+      })
       .then(() => {
         audioReadyRef.current = true;
       })
@@ -577,7 +588,7 @@ function GameView() {
     );
 
     // 最新8件だけ残す
-    if (debugLogsRef.current.length > 8) {
+    if (debugLogsRef.current.length > 24) {
       debugLogsRef.current.shift();
     }
 
@@ -2094,7 +2105,7 @@ function GameView() {
     );
 
     addDebugLog("CHECK 5: WORLD POSITION OK");
-    
+
     const now = performance.now();
 
 
