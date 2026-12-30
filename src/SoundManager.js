@@ -77,7 +77,44 @@ class SoundManager {
     if (audioContext.state === "suspended") {
       onProgress("A: RESUME START");
 
-      await audioContext.resume();
+      const resumePromise = audioContext.resume();
+
+      onProgress(
+        `A: RESUME CALLED / ${audioContext.state}`
+      );
+
+      // 状態変化を監視
+      const stateHandler = () => {
+        onProgress(
+          `A: STATE CHANGE / ${audioContext.state}`
+        );
+      };
+
+      audioContext.addEventListener(
+        "statechange",
+        stateHandler
+      );
+
+      try {
+        await resumePromise;
+
+        onProgress(
+          `A: RESUME DONE / ${audioContext.state}`
+        );
+
+      } catch (error) {
+        onProgress(
+          `A: RESUME ERROR / ${error.name}`
+        );
+
+        throw error;
+
+      } finally {
+        audioContext.removeEventListener(
+          "statechange",
+          stateHandler
+        );
+      }
 
       onProgress(`A: RESUME DONE / ${audioContext.state}`);
     } else {
