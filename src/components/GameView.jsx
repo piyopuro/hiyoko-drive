@@ -2058,17 +2058,8 @@ function GameView() {
       // ボタン以外はマップ操作×
       return;
     }
-
-    // 音声準備が進行中なら完了を待つ
-    const audioPreparation = audioActivationPromiseRef.current;
-
-    if (audioPreparation) {
-      addDebugLog("WAIT: AUDIO PREPARATION");
-      await audioPreparation;
-      addDebugLog("AUDIO PREPARATION DONE");
-    }
-
-    addDebugLog("CHECK 2: AUDIO OK");
+    // 音声準備とは独立してゲーム操作を続行
+    addDebugLog("GAME INPUT: AUDIO INDEPENDENT");
 
     //2本目以降の指の操作を無効
     if (
