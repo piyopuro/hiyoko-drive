@@ -4,6 +4,16 @@ class SoundManager {
     this.buffers = {};
     this.arrayBuffers = {};
     this.loadingPromises = {};
+
+    // 音声再開処理
+    this.resumePromise = null;
+
+    // 再生待ちキュー
+    this.pendingSounds = [];
+
+    // 再生待ちの上限
+    this.maxPendingSounds = 12;
+    this.pendingSoundTimeout = 1200;
   }
 
   getAudioContext() {
@@ -75,46 +85,71 @@ class SoundManager {
     delete this.arrayBuffers[name];
   }
 
-  async resume(onProgress = () => { }) {
+  resume(onProgress = () => { }) {
 
     const audioContext = this.getAudioContext();
 
-    onProgress(
-      `AUDIO STATE: ${audioContext.state}`
-    );
+    onProgress(`AUDIO STATE: ${audioContext.state}`);
 
-    // すでに再生可能なら何もしない
+    // すでに再開処理中なら共有
+    if (this.resumePromise) {
+      return this.resumePromise;
+    }
+
+    // すでに再生可能
     if (audioContext.state === "running") {
       onProgress("A: ALREADY RUNNING");
-      return;
+      return Promise.resolve();
     }
 
-    // AudioContext再開
     onProgress("A: RESUME START");
 
-    try {
+    // 再開処理
+    const resumePromise = (async () => {
 
-      await audioContext.resume();
+      try {
 
-      onProgress(
-        `A: RESUME DONE / ${audioContext.state}`
-      );
+        await audioContext.resume();
 
-    } catch (error) {
+        if (audioContext.state !== "running") {
+          throw new Error(
+            `AudioContext is ${audioContext.state}`
+          );
+        }
 
-      onProgress(
-        `A: RESUME ERROR / ${error.name}`
-      );
+        onProgress("A: RESUME DONE");
 
-      throw error;
-    }
+        // 保存していた音声を再生
+        this.flushPendingSounds();
+
+      } catch (error) {
+
+        // 再開できなかった音声は破棄
+        this.pendingSounds = [];
+
+        onProgress(`A: RESUME ERROR / ${error.name}`);
+
+        throw error;
+
+      } finally {
+
+        this.resumePromise = null;
+
+      }
+
+    })();
+
+    this.resumePromise = resumePromise;
+
+    return resumePromise;
   }
+
 
   play(name) {
 
     const audioBuffer = this.buffers[name];
 
-    // 音声が未準備
+    // 音声未準備
     if (!audioBuffer) {
 
       if (import.meta.env.DEV) {
@@ -126,25 +161,52 @@ class SoundManager {
       return false;
     }
 
-    // AudioContextの状態確認
+    const audioContext = this.audioContext;
+
+    // AudioContextがない
+    if (!audioContext) {
+      return false;
+    }
+
+    // 再開処理中なら一時保存
+    if (audioContext.state !== "running") {
+
+      if (this.resumePromise) {
+
+        // キューが満杯なら古いものから破棄
+        if (
+          this.pendingSounds.length >=
+          this.maxPendingSounds
+        ) {
+          this.pendingSounds.shift();
+        }
+
+        this.pendingSounds.push({
+          name,
+          requestedAt: performance.now(),
+        });
+
+        return false;
+      }
+
+      // 再開処理がない場合は再生しない
+      return false;
+    }
+
+    return this.startBuffer(audioBuffer, name);
+  }
+
+  startBuffer(audioBuffer, name) {
+
     const audioContext = this.audioContext;
 
     if (
       !audioContext ||
       audioContext.state !== "running"
     ) {
-
-      if (import.meta.env.DEV) {
-        console.warn(
-          `[SoundManager] 再生不可: ${name}`,
-          audioContext?.state ?? "no context"
-        );
-      }
-
       return false;
     }
 
-    // 再生処理
     try {
 
       const source =
@@ -153,7 +215,6 @@ class SoundManager {
       source.buffer = audioBuffer;
       source.connect(audioContext.destination);
 
-      // 再生終了後に接続を解除
       source.onended = () => {
         source.disconnect();
       };
@@ -172,6 +233,47 @@ class SoundManager {
       }
 
       return false;
+    }
+  }
+  
+  flushPendingSounds() {
+
+    const now = performance.now();
+
+    const pending = this.pendingSounds;
+
+    // キューを空にする
+    this.pendingSounds = [];
+
+    let played = 0;
+    let expired = 0;
+
+    for (const item of pending) {
+
+      // 古い再生要求は破棄
+      if (
+        now - item.requestedAt >
+        this.pendingSoundTimeout
+      ) {
+        expired++;
+        continue;
+      }
+
+      const audioBuffer = this.buffers[item.name];
+
+      if (!audioBuffer) {
+        continue;
+      }
+
+      if (this.startBuffer(audioBuffer, item.name)) {
+        played++;
+      }
+    }
+
+    if (import.meta.env.DEV && pending.length > 0) {
+      console.info(
+        `[SoundManager] 再生待ち処理: ${played}件再生 / ${expired}件期限切れ`
+      );
     }
   }
 }
