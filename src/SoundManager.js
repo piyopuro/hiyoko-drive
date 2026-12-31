@@ -5,9 +5,6 @@ class SoundManager {
     this.arrayBuffers = {};
     this.loadingPromises = {};
 
-    // 音声再開処理
-    this.resumePromise = null;
-
     // 再生待ちキュー
     this.pendingSounds = [];
 
@@ -26,6 +23,24 @@ class SoundManager {
       }
 
       this.audioContext = new AudioContextClass();
+
+      // AudioContextの状態変化を監視
+      this.audioContext.addEventListener(
+        "statechange",
+        () => {
+
+          if (import.meta.env.DEV) {
+            console.info(
+              `[SoundManager] AudioContext: ${this.audioContext.state}`
+            );
+          }
+
+          // 再生可能になったら待機音声を処理
+          if (this.audioContext.state === "running") {
+            this.flushPendingSounds();
+          }
+        }
+      );
     }
 
     return this.audioContext;
@@ -89,59 +104,67 @@ class SoundManager {
 
     const audioContext = this.getAudioContext();
 
-    onProgress(`AUDIO STATE: ${audioContext.state}`);
+    onProgress(
+      `AUDIO STATE: ${audioContext.state}`
+    );
 
-    // すでに再開処理中なら共有
-    if (this.resumePromise) {
-      return this.resumePromise;
-    }
-
-    // すでに再生可能
+    // すでに再生可能なら終了
     if (audioContext.state === "running") {
       onProgress("A: ALREADY RUNNING");
-      return Promise.resolve();
+      this.flushPendingSounds();
+      return Promise.resolve(true);
     }
 
-    onProgress("A: RESUME START");
+    if (audioContext.state === "closed") {
+      onProgress("A: CONTEXT CLOSED");
+      return Promise.resolve(false);
+    }
 
-    // 再開処理
-    const resumePromise = (async () => {
+    onProgress("A: RESUME REQUEST");
 
-      try {
+    // ここは非同期関数に包まず、
+    // ユーザー操作中に直接呼び出す
+    try {
 
-        await audioContext.resume();
+      const resumePromise = audioContext.resume();
 
-        if (audioContext.state !== "running") {
-          throw new Error(
-            `AudioContext is ${audioContext.state}`
+      return resumePromise.then(() => {
+
+        onProgress(
+          `A: RESUME DONE / ${audioContext.state}`
+        );
+
+        if (audioContext.state === "running") {
+          this.flushPendingSounds();
+          return true;
+        }
+
+        return false;
+
+      }).catch((error) => {
+
+        onProgress(
+          `A: RESUME ERROR / ${error.name}`
+        );
+
+        if (import.meta.env.DEV) {
+          console.warn(
+            "[SoundManager] AudioContext再開失敗",
+            error
           );
         }
 
-        onProgress("A: RESUME DONE");
+        return false;
+      });
 
-        // 保存していた音声を再生
-        this.flushPendingSounds();
+    } catch (error) {
 
-      } catch (error) {
+      onProgress(
+        `A: RESUME ERROR / ${error.name}`
+      );
 
-        // 再開できなかった音声は破棄
-        this.pendingSounds = [];
-
-        onProgress(`A: RESUME ERROR / ${error.name}`);
-
-        throw error;
-
-      } finally {
-
-        this.resumePromise = null;
-
-      }
-
-    })();
-
-    this.resumePromise = resumePromise;
-
-    return resumePromise;
+      return Promise.resolve(false);
+    }
   }
 
 
@@ -171,25 +194,19 @@ class SoundManager {
     // 再開処理中なら一時保存
     if (audioContext.state !== "running") {
 
-      if (this.resumePromise) {
-
-        // キューが満杯なら古いものから破棄
-        if (
-          this.pendingSounds.length >=
-          this.maxPendingSounds
-        ) {
-          this.pendingSounds.shift();
-        }
-
-        this.pendingSounds.push({
-          name,
-          requestedAt: performance.now(),
-        });
-
-        return false;
+      // キューが満杯なら古いものから破棄
+      if (
+        this.pendingSounds.length >=
+        this.maxPendingSounds
+      ) {
+        this.pendingSounds.shift();
       }
 
-      // 再開処理がない場合は再生しない
+      this.pendingSounds.push({
+        name,
+        requestedAt: performance.now(),
+      });
+
       return false;
     }
 
@@ -235,7 +252,7 @@ class SoundManager {
       return false;
     }
   }
-  
+
   flushPendingSounds() {
 
     const now = performance.now();

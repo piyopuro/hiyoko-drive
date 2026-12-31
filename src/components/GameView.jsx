@@ -503,15 +503,10 @@ function GameView() {
   /** @type {Promise<void> | null} */(null));
   const audioReadyRef = useRef(false);
 
-  // AudioContextが必要なときだけ再開・準備する
+  // AudioContextを必要なときに再開
   function activateAudioIfNeeded() {
 
     addDebugLog("ACTIVATE: ENTER");
-    // すでに準備処理中なら、その処理を共有
-    if (audioActivationPromiseRef.current) {
-      addDebugLog("ACTIVATE: ALREADY RUNNING");
-      return audioActivationPromiseRef.current;
-    }
 
     const audioContext =
       soundManagerRef.current.getAudioContext();
@@ -520,38 +515,19 @@ function GameView() {
       `ACTIVATE: STATE ${audioContext.state}`
     );
 
-    // 準備済みで、AudioContextも動いているなら何もしない
-    if (
-      audioReadyRef.current &&
-      audioContext.state === "running"
-    ) {
-      addDebugLog("ACTIVATE: ALREADY READY");
-      return null;
+    if (audioContext.state === "running") {
+      addDebugLog("ACTIVATE: ALREADY RUNNING");
+      return;
     }
 
     addDebugLog("ACTIVATE: START RESUME");
 
-    // 初回、または停止していた場合は準備する
-    const activationPromise = soundManagerRef.current
-      .resume((stage) => {
-        addDebugLog(stage);
-      })
-      .then(() => {
-        audioReadyRef.current = true;
-      })
-      .catch((error) => {
-        audioReadyRef.current = false;
-        console.error("音声の準備に失敗しました", error);
-      })
-      .finally(() => {
-        audioActivationPromiseRef.current = null;
-      });
-
-    audioActivationPromiseRef.current = activationPromise;
-
-    return activationPromise;
+    // 毎回、現在の状態を見て再開を試みる
+    soundManagerRef.current.resume((stage) => {
+      addDebugLog(stage);
+    });
   }
-
+  
   //アニメーション担当
   const animationTimerRef = useRef(0);
 

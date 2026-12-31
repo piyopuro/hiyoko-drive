@@ -154,6 +154,10 @@ function HomeMode({ onExit, onReady, scale, soundManager }) {
       //===========================================
 
       function handlePointerDown(event) {
+
+        // AudioContextの再開を試みる
+        soundManager.resume();
+
         // ① まずUIに渡す
         const uiHandled = homeUI.handlePointerDown(event);
         if (uiHandled) return;
