@@ -3794,6 +3794,35 @@ function GameView() {
   useEffect(() => {
     const soundManager = soundManagerRef.current;
 
+    // 開発環境限定の健康診断コマンド
+    if (import.meta.env.DEV) {
+
+      window.__hiyokoSoundHealth = () => {
+
+        const report = soundManager.getHealthStatus();
+
+        console.group("🐥 SoundManager 健康診断");
+
+        console.log("AudioContext:", report.audioContext);
+
+        console.log("登録音声:", report.registered);
+
+        console.log("読み込み完了:", report.ready);
+
+        console.log("読み込み中:", report.loading);
+
+        console.log("読み込み失敗:", report.failed);
+
+        console.log("再生待ち:", report.pendingSounds);
+
+        console.table(report.items);
+
+        console.groupEnd();
+
+        return report;
+      };
+    }
+
     const soundNames = [
       "select01",
       "menuOpen01",
@@ -3842,6 +3871,13 @@ function GameView() {
       .catch((error) => {
         console.error("効果音の読み込みに失敗しました", error);
       });
+    return () => {
+
+      if (import.meta.env.DEV) {
+        delete window.__hiyokoSoundHealth;
+      }
+
+    };
   }, []);
 
 

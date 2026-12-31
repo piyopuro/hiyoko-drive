@@ -10,6 +10,9 @@ class SoundManager {
     // 読み込み済みの音声URL
     this.loadedUrls = {};
 
+    // 音声ごとの状態管理
+    this.audioStatus = {};
+
     // 再生待ちキュー
     this.pendingSounds = [];
 
@@ -109,6 +112,14 @@ class SoundManager {
     // 新しい読み込み開始
     this.loadingUrls[name] = url;
 
+    // 状態を読み込み中にする
+    this.audioStatus[name] = {
+      name,
+      url,
+      status: "loading",
+      error: null,
+    };
+
     let loadingPromise;
 
     loadingPromise = (async () => {
@@ -132,6 +143,13 @@ class SoundManager {
 
         // 読み込み成功したURLを記録
         this.loadedUrls[name] = url;
+
+        this.audioStatus[name] = {
+          name,
+          url,
+          status: "ready",
+          error: null,
+        };
 
         if (import.meta.env.DEV) {
           console.log(
@@ -387,6 +405,49 @@ class SoundManager {
         `[SoundManager] 再生待ち処理: ${played}件再生 / ${expired}件期限切れ`
       );
     }
+
+  }
+  
+  // 音声の健康状態を取得
+  getHealthStatus() {
+
+    const items = Object.values(this.audioStatus);
+
+    const ready = items.filter(
+      item => item.status === "ready"
+    );
+
+    const loading = items.filter(
+      item => item.status === "loading"
+    );
+
+    const failed = items.filter(
+      item => item.status === "error"
+    );
+
+    return {
+
+      audioContext:
+        this.audioContext?.state ?? "not-created",
+
+      registered: items.length,
+
+      ready: ready.length,
+
+      loading: loading.length,
+
+      failed: failed.length,
+
+      pendingSounds: this.pendingSounds.length,
+
+      items: items.map(item => ({
+        name: item.name,
+        status: item.status,
+        url: item.url,
+        error: item.error,
+      })),
+
+    };
   }
 }
 
