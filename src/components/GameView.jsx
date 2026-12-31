@@ -498,10 +498,6 @@ function GameView() {
   if (!soundManagerRef.current) {
     soundManagerRef.current = new SoundManager();
   }
-  // AudioContext再開処理の管理
-  const audioActivationPromiseRef = useRef(
-  /** @type {Promise<void> | null} */(null));
-  const audioReadyRef = useRef(false);
 
   // AudioContextを必要なときに再開
   function activateAudioIfNeeded() {
@@ -527,7 +523,7 @@ function GameView() {
       addDebugLog(stage);
     });
   }
-  
+
   //アニメーション担当
   const animationTimerRef = useRef(0);
 
@@ -535,7 +531,6 @@ function GameView() {
 
   //======== デバッグ情報管理人たち ========
 
-  const fpsRef = useRef(null);
   const fpsDataRef = useRef({
     lastReportTime: performance.now(),
     previousFrameTime: null,

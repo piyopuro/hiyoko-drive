@@ -5,6 +5,11 @@ class SoundManager {
     this.arrayBuffers = {};
     this.loadingPromises = {};
 
+    // 読み込み中の音声URL
+    this.loadingUrls = {};
+    // 読み込み済みの音声URL
+    this.loadedUrls = {};
+
     // 再生待ちキュー
     this.pendingSounds = [];
 
@@ -47,36 +52,126 @@ class SoundManager {
   }
 
 
-  async load(name, url) {
+  load(name, url) {
 
-    // すでにデコード済みなら終了
+    // すでに読み込み済みの場合
     if (this.buffers[name]) {
-      return;
-    }
 
-    const loadingPromise = async () => {
+      const existingUrl = this.loadedUrls[name];
 
-      // 音声ファイル取得
-      const response = await fetch(url);
+      // 同じ名前で異なるURLを指定した場合
+      if (existingUrl !== url) {
 
-      if (!response.ok) {
-        throw new Error(`音声ファイルの読み込みに失敗しました: ${url}`);
+        const error = new Error(
+          `[SoundManager] 音声名の重複登録: ${name}\n` +
+          `既存: ${existingUrl}\n` +
+          `新規: ${url}`
+        );
+
+        if (import.meta.env.DEV) {
+          console.error(error);
+        }
+
+        return Promise.reject(error);
       }
 
-      this.arrayBuffers[name] = await response.arrayBuffer();
-
-      // 取得したらすぐデコード
-      await this.decode(name);
-    };
-
-    this.loadingPromises[name] = loadingPromise();
-
-    try {
-      await this.loadingPromises[name];
-
-    } finally {
-      delete this.loadingPromises[name];
+      // 同じ音声なら再読み込み不要
+      return Promise.resolve(this.buffers[name]);
     }
+
+
+    // すでに読み込み中の場合
+    if (this.loadingPromises[name]) {
+
+      const existingUrl = this.loadingUrls[name];
+
+      // 読み込み中のURLと違う場合
+      if (existingUrl !== url) {
+
+        const error = new Error(
+          `[SoundManager] 読み込み中の音声名が重複: ${name}\n` +
+          `既存: ${existingUrl}\n` +
+          `新規: ${url}`
+        );
+
+        if (import.meta.env.DEV) {
+          console.error(error);
+        }
+
+        return Promise.reject(error);
+      }
+
+      // 同じ音声なら既存のPromiseを共有
+      return this.loadingPromises[name];
+    }
+
+
+    // 新しい読み込み開始
+    this.loadingUrls[name] = url;
+
+    let loadingPromise;
+
+    loadingPromise = (async () => {
+
+      try {
+
+        // 音声ファイル取得
+        const response = await fetch(url);
+
+        if (!response.ok) {
+          throw new Error(
+            `音声ファイルの読み込みに失敗: ${url}`
+          );
+        }
+
+        this.arrayBuffers[name] =
+          await response.arrayBuffer();
+
+        // デコード
+        await this.decode(name);
+
+        // 読み込み成功したURLを記録
+        this.loadedUrls[name] = url;
+
+        if (import.meta.env.DEV) {
+          console.log(
+            `[SoundManager] 読み込み完了: ${name}`
+          );
+        }
+
+        return this.buffers[name];
+
+      } catch (error) {
+
+        if (import.meta.env.DEV) {
+          console.error(
+            `[SoundManager] 読み込み失敗: ${name}`,
+            error
+          );
+        }
+
+        throw error;
+
+      } finally {
+
+        // 一時データを削除
+        delete this.arrayBuffers[name];
+
+        // 自分のPromiseだけを削除
+        if (
+          this.loadingPromises[name] === loadingPromise
+        ) {
+          delete this.loadingPromises[name];
+        }
+
+        delete this.loadingUrls[name];
+      }
+
+    })();
+
+    this.loadingPromises[name] = loadingPromise;
+
+    return loadingPromise;
   }
 
 
