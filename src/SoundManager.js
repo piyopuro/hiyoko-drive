@@ -21,33 +21,39 @@ class SoundManager {
     return this.audioContext;
   }
 
+
   async load(name, url) {
+
+    // すでにデコード済みなら終了
+    if (this.buffers[name]) {
+      return;
+    }
+
     const loadingPromise = async () => {
 
+      // 音声ファイル取得
       const response = await fetch(url);
 
       if (!response.ok) {
-        throw new Error(
-          `音声ファイルの読み込みに失敗しました: ${url}`
-        );
+        throw new Error(`音声ファイルの読み込みに失敗しました: ${url}`);
       }
 
       this.arrayBuffers[name] = await response.arrayBuffer();
 
-      // AudioContextがすでに作られている場合は、その場でデコード
-      if (this.audioContext) {
-        await this.decode(name);
-      }
+      // 取得したらすぐデコード
+      await this.decode(name);
     };
 
     this.loadingPromises[name] = loadingPromise();
 
     try {
       await this.loadingPromises[name];
+
     } finally {
       delete this.loadingPromises[name];
     }
   }
+
 
   async decode(name) {
     if (this.buffers[name]) {
@@ -69,82 +75,40 @@ class SoundManager {
     delete this.arrayBuffers[name];
   }
 
-  async resume(onProgress = () => { }) {
-    const audioContext = this.getAudioContext();
+async resume(onProgress = () => {}) {
 
-    onProgress(`AUDIO STATE: ${audioContext.state}`);
+  const audioContext = this.getAudioContext();
 
-    if (audioContext.state === "suspended") {
-      onProgress("A: RESUME START");
+  onProgress(
+    `AUDIO STATE: ${audioContext.state}`
+  );
 
-      const resumePromise = audioContext.resume();
+  // すでに再生可能なら何もしない
+  if (audioContext.state === "running") {
+    onProgress("A: ALREADY RUNNING");
+    return;
+  }
 
-      onProgress(
-        `A: RESUME CALLED / ${audioContext.state}`
-      );
+  // AudioContext再開
+  onProgress("A: RESUME START");
 
-      // 状態変化を監視
-      const stateHandler = () => {
-        onProgress(
-          `A: STATE CHANGE / ${audioContext.state}`
-        );
-      };
+  try {
 
-      audioContext.addEventListener(
-        "statechange",
-        stateHandler
-      );
+    await audioContext.resume();
 
-      try {
-        await resumePromise;
-
-        onProgress(
-          `A: RESUME DONE / ${audioContext.state}`
-        );
-
-      } catch (error) {
-        onProgress(
-          `A: RESUME ERROR / ${error.name}`
-        );
-
-        throw error;
-
-      } finally {
-        audioContext.removeEventListener(
-          "statechange",
-          stateHandler
-        );
-      }
-
-      onProgress(`A: RESUME DONE / ${audioContext.state}`);
-    } else {
-      onProgress("A: SKIPPED");
-    }
-
-    // fetch待ち
-    const loadingNames = Object.keys(this.loadingPromises);
-
-    onProgress(`B: FETCH WAIT / ${loadingNames.length}`);
-
-    await Promise.all(Object.values(this.loadingPromises));
-
-    onProgress("B: FETCH DONE");
-
-    // 取得済みの音をまとめてデコード
-    const names = Object.keys(this.arrayBuffers);
-
-    onProgress(`C: DECODE START / ${names.length}`);
-
-    await Promise.all(
-      names.map(async (name) => {
-        //onProgress(`DECODE: ${name}`);
-        await this.decode(name);
-        //onProgress(`DECODE DONE: ${name}`);
-      })
+    onProgress(
+      `A: RESUME DONE / ${audioContext.state}`
     );
 
-    onProgress("C: DECODE ALL DONE");
+  } catch (error) {
+
+    onProgress(
+      `A: RESUME ERROR / ${error.name}`
+    );
+
+    throw error;
   }
+}
 
   play(name) {
     const audioBuffer = this.buffers[name];

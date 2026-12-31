@@ -3843,15 +3843,26 @@ function GameView() {
       "hiyokoJump", "hiyokoWalk01",
       "hiyokoNoru", "hiyokotsumami",
 
-      "hiyokoUmareta01", "hiyokoUmareta02", "eggEventStart", "eggCrack",
+      "hiyokoUmareta01", "hiyokoUmareta02", "eggEventStart", "eggCrack", "eggSet",
 
       "kirari", "doorKnock", "doorOpen", "doorClose",
 
       "bubble", "bubblePop01", "bubblePop02", "bubblePop03",
-
-      "eggEventStart", "eggSet", "eggCrack", "hiyokoUmareta01", "hiyokoUmareta02",
-
     ];
+
+    // 音声名の重複チェック
+    if (import.meta.env.DEV) {
+      const duplicates = soundNames.filter(
+        (name, index) => soundNames.indexOf(name) !== index
+      );
+
+      if (duplicates.length > 0) {
+        console.warn(
+          "⚠️ 音声名が重複しています:",
+          [...new Set(duplicates)]
+        );
+      }
+    }
 
     Promise.all(soundNames.map((name) => soundManager.load(name, `${import.meta.env.BASE_URL}sounds/${name}.mp3`)))
       .then(() => {

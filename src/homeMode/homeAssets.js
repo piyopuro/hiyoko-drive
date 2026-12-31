@@ -22,7 +22,6 @@ const HOME_IMAGE_NAMES = [
 //おうちモード用効果音一覧
 const HOME_SOUND_NAMES = [
   "furnitureSelect01",
-  "uiButtonTap",
   "dayNightSwitch",
 
   "cloud","sun","rain","rainbow",
