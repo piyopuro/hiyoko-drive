@@ -502,26 +502,14 @@ function GameView() {
   // AudioContextを必要なときに再開
   function activateAudioIfNeeded() {
 
-    addDebugLog("ACTIVATE: ENTER");
-
-    const audioContext =
-      soundManagerRef.current.getAudioContext();
-
-    addDebugLog(
-      `ACTIVATE: STATE ${audioContext.state}`
-    );
+    const audioContext = soundManagerRef.current.getAudioContext();
 
     if (audioContext.state === "running") {
-      addDebugLog("ACTIVATE: ALREADY RUNNING");
       return;
     }
 
-    addDebugLog("ACTIVATE: START RESUME");
-
     // 毎回、現在の状態を見て再開を試みる
-    soundManagerRef.current.resume((stage) => {
-      addDebugLog(stage);
-    });
+    soundManagerRef.current.resume();
   }
 
   //アニメーション担当
@@ -540,6 +528,8 @@ function GameView() {
   });
   const fpsDisplayRef = useRef(null);
 
+
+  /*
   // デバッグ表示
   const debugDisplayRef = useRef(null);
   const debugLogsRef = useRef([]);
@@ -569,6 +559,9 @@ function GameView() {
         debugLogsRef.current.join("\n");
     }
   }
+  */
+
+
   ////////////////////////////////////////////////////////////////////////
   //
   //                    ココから職人たち
@@ -1072,11 +1065,6 @@ function GameView() {
 
   //指、置いた。
   function handlePointerDown(event) {
-
-    addDebugLog(
-      `POINTER DOWN / ${event.pointerType} / ID:${event.pointerId}`
-    );
-
 
     //おうちモード中は無効
     if (isHomeModeRef.current) return;
@@ -1682,10 +1670,6 @@ function GameView() {
   //指、離した。（キャンセル含む）
   function handlePointerUp(event) {
 
-    addDebugLog(
-      `POINTER UP / ${event.pointerType} / ID:${event.pointerId}`
-    );
-
     //おうちモード中は無効
     if (isHomeModeRef.current) return;
     // おうちイベント中はマップ操作禁止
@@ -1941,45 +1925,15 @@ function GameView() {
   //タップ
   async function handleClick(event) {
 
-    addDebugLog("CLICK RECEIVED");
-
-
     // おうちモード中は無効
-    if (isHomeModeRef.current) {
-      addDebugLog("STOP: HOME MODE");
-      return;
-    }
-
-    addDebugLog("CHECK 1: HOME MODE OK");
+    if (isHomeModeRef.current) return;
 
     //座標チェック（スクリーン座標）
 
     const native = event.nativeEvent;
-    const rect = event.currentTarget.getBoundingClientRect();
 
     const x = native.offsetX / scale;
     const y = native.offsetY / scale;
-
-    // 別方式で計算した座標
-    const rectX =
-      (native.clientX - rect.left) / rect.width * 1920;
-
-    const rectY =
-      (native.clientY - rect.top) / rect.height * 1440;
-
-    addDebugLog(
-      `CLICK座標 offset: ${x.toFixed(1)}, ${y.toFixed(1)}`
-    );
-
-    addDebugLog(
-      `CLICK座標 rect: ${rectX.toFixed(1)}, ${rectY.toFixed(1)}`
-    );
-
-    addDebugLog(
-      `wasDragging: ${cameraDragRef.current.wasDragging}`
-    );
-
-
 
     const house = hiyokoHouseRef.current;
 
@@ -2029,35 +1983,20 @@ function GameView() {
       // ボタン以外はマップ操作×
       return;
     }
-    // 音声準備とは独立してゲーム操作を続行
-    addDebugLog("GAME INPUT: AUDIO INDEPENDENT");
 
     //2本目以降の指の操作を無効
     if (
       ignoredPointerIdsRef.current.has(event.pointerId)
     ) {
-
-      addDebugLog(
-        `STOP: IGNORED POINTER / ID:${event.pointerId}`
-      );
-
       ignoredPointerIdsRef.current.delete(event.pointerId);
       return;
     }
 
-
-    addDebugLog(
-      `CHECK 3: POINTER OK / ID:${event.pointerId}`
-    );
-
     //直前の操作がドラッグならクリックしない
     if (cameraDragRef.current.wasDragging) {
-
-      addDebugLog("STOP: DRAG");
       cameraDragRef.current.wasDragging = false;
       return;
     }
-    addDebugLog("CHECK 4: DRAG OK");
 
     //世界座標を取得
     const worldPosition = screenToWorld(
@@ -2065,8 +2004,6 @@ function GameView() {
       y,
       cameraRef.current
     );
-
-    addDebugLog("CHECK 5: WORLD POSITION OK");
 
     const now = performance.now();
 
@@ -4039,12 +3976,14 @@ function GameView() {
           FPS: --
         </div>
 
+        {/*
         <div
           ref={debugDisplayRef}
           className="debugDisplay"
         >
           DEBUG WAITING...
         </div>
+        */}
 
         <div className="version">
           Ver {VERSION}

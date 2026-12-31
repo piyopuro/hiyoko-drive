@@ -135,6 +135,7 @@ body,
   pointer-events: none;
 }
 
+/*
 .debugDisplay {
   position: absolute;
 
@@ -158,3 +159,4 @@ body,
   user-select: none;
   -webkit-user-select: none;
 }
+  */

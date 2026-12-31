@@ -36,13 +36,6 @@ class SoundManager {
       this.audioContext.addEventListener(
         "statechange",
         () => {
-
-          if (import.meta.env.DEV) {
-            console.info(
-              `[SoundManager] AudioContext: ${this.audioContext.state}`
-            );
-          }
-
           // 再生可能になったら待機音声を処理
           if (this.audioContext.state === "running") {
             this.flushPendingSounds();
@@ -151,22 +144,17 @@ class SoundManager {
           error: null,
         };
 
-        if (import.meta.env.DEV) {
-          console.log(
-            `[SoundManager] 読み込み完了: ${name}`
-          );
-        }
-
         return this.buffers[name];
 
       } catch (error) {
 
-        if (import.meta.env.DEV) {
-          console.error(
-            `[SoundManager] 読み込み失敗: ${name}`,
-            error
-          );
-        }
+        // 失敗状態を記録
+        this.audioStatus[name] = {
+          name,
+          url,
+          status: "error",
+          error: error.message,
+        };
 
         throw error;
 
@@ -213,27 +201,19 @@ class SoundManager {
     delete this.arrayBuffers[name];
   }
 
-  resume(onProgress = () => { }) {
+  resume() {
 
     const audioContext = this.getAudioContext();
 
-    onProgress(
-      `AUDIO STATE: ${audioContext.state}`
-    );
-
     // すでに再生可能なら終了
     if (audioContext.state === "running") {
-      onProgress("A: ALREADY RUNNING");
       this.flushPendingSounds();
       return Promise.resolve(true);
     }
 
     if (audioContext.state === "closed") {
-      onProgress("A: CONTEXT CLOSED");
       return Promise.resolve(false);
     }
-
-    onProgress("A: RESUME REQUEST");
 
     // ここは非同期関数に包まず、
     // ユーザー操作中に直接呼び出す
@@ -243,10 +223,6 @@ class SoundManager {
 
       return resumePromise.then(() => {
 
-        onProgress(
-          `A: RESUME DONE / ${audioContext.state}`
-        );
-
         if (audioContext.state === "running") {
           this.flushPendingSounds();
           return true;
@@ -255,10 +231,6 @@ class SoundManager {
         return false;
 
       }).catch((error) => {
-
-        onProgress(
-          `A: RESUME ERROR / ${error.name}`
-        );
 
         if (import.meta.env.DEV) {
           console.warn(
@@ -271,10 +243,6 @@ class SoundManager {
       });
 
     } catch (error) {
-
-      onProgress(
-        `A: RESUME ERROR / ${error.name}`
-      );
 
       return Promise.resolve(false);
     }
@@ -367,47 +335,20 @@ class SoundManager {
   }
 
   flushPendingSounds() {
-
-    const now = performance.now();
-
     const pending = this.pendingSounds;
 
     // キューを空にする
     this.pendingSounds = [];
 
-    let played = 0;
-    let expired = 0;
-
     for (const item of pending) {
-
-      // 古い再生要求は破棄
-      if (
-        now - item.requestedAt >
-        this.pendingSoundTimeout
-      ) {
-        expired++;
-        continue;
-      }
-
       const audioBuffer = this.buffers[item.name];
 
       if (!audioBuffer) {
         continue;
       }
-
-      if (this.startBuffer(audioBuffer, item.name)) {
-        played++;
-      }
     }
-
-    if (import.meta.env.DEV && pending.length > 0) {
-      console.info(
-        `[SoundManager] 再生待ち処理: ${played}件再生 / ${expired}件期限切れ`
-      );
-    }
-
   }
-  
+
   // 音声の健康状態を取得
   getHealthStatus() {
 
