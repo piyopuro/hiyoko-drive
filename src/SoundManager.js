@@ -75,55 +75,104 @@ class SoundManager {
     delete this.arrayBuffers[name];
   }
 
-async resume(onProgress = () => {}) {
+  async resume(onProgress = () => { }) {
 
-  const audioContext = this.getAudioContext();
-
-  onProgress(
-    `AUDIO STATE: ${audioContext.state}`
-  );
-
-  // すでに再生可能なら何もしない
-  if (audioContext.state === "running") {
-    onProgress("A: ALREADY RUNNING");
-    return;
-  }
-
-  // AudioContext再開
-  onProgress("A: RESUME START");
-
-  try {
-
-    await audioContext.resume();
+    const audioContext = this.getAudioContext();
 
     onProgress(
-      `A: RESUME DONE / ${audioContext.state}`
+      `AUDIO STATE: ${audioContext.state}`
     );
 
-  } catch (error) {
-
-    onProgress(
-      `A: RESUME ERROR / ${error.name}`
-    );
-
-    throw error;
-  }
-}
-
-  play(name) {
-    const audioBuffer = this.buffers[name];
-
-    if (!audioBuffer) {
-      console.warn(`音声が読み込まれていません: ${name}`);
+    // すでに再生可能なら何もしない
+    if (audioContext.state === "running") {
+      onProgress("A: ALREADY RUNNING");
       return;
     }
 
-    const audioContext = this.getAudioContext();
-    const source = audioContext.createBufferSource();
+    // AudioContext再開
+    onProgress("A: RESUME START");
 
-    source.buffer = audioBuffer;
-    source.connect(audioContext.destination);
-    source.start();
+    try {
+
+      await audioContext.resume();
+
+      onProgress(
+        `A: RESUME DONE / ${audioContext.state}`
+      );
+
+    } catch (error) {
+
+      onProgress(
+        `A: RESUME ERROR / ${error.name}`
+      );
+
+      throw error;
+    }
+  }
+
+  play(name) {
+
+    const audioBuffer = this.buffers[name];
+
+    // 音声が未準備
+    if (!audioBuffer) {
+
+      if (import.meta.env.DEV) {
+        console.warn(
+          `[SoundManager] 音声未準備: ${name}`
+        );
+      }
+
+      return false;
+    }
+
+    // AudioContextの状態確認
+    const audioContext = this.audioContext;
+
+    if (
+      !audioContext ||
+      audioContext.state !== "running"
+    ) {
+
+      if (import.meta.env.DEV) {
+        console.warn(
+          `[SoundManager] 再生不可: ${name}`,
+          audioContext?.state ?? "no context"
+        );
+      }
+
+      return false;
+    }
+
+    // 再生処理
+    try {
+
+      const source =
+        audioContext.createBufferSource();
+
+      source.buffer = audioBuffer;
+      source.connect(audioContext.destination);
+
+      // 再生終了後に接続を解除
+      source.onended = () => {
+        source.disconnect();
+      };
+
+      source.start();
+
+      return true;
+
+    } catch (error) {
+
+      if (import.meta.env.DEV) {
+        console.warn(
+          `[SoundManager] 再生エラー: ${name}`,
+          error
+        );
+      }
+
+      return false;
+    }
   }
 }
 
