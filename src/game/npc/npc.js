@@ -5,6 +5,7 @@ import {
   NPCAction,
   NPCBehaviorType,
   NPCFleeConfig,
+  NPCEatConfig,
   NPCDragConfig,
   NPCWalkArea,
   NPCRecoverConfig,
@@ -32,7 +33,6 @@ import {
   updateNPCRidingBus,
   updateNPCExitingBus,
 } from "../vehicle/busAction";
-
 
 //======================================
 //ひよこを作る係
@@ -72,6 +72,7 @@ export function createNPC(type, startX, startY) {
     behavior: {
       type: NPCBehaviorType.WANDER,
       vehicleId: null,
+      foodId: null,
 
       isWaitingForArrival: false,
       rideCount: 0,
@@ -623,6 +624,64 @@ export function updateNPCAnimation(npc, master, deltaTime) {
     master.walkFrames[npc.animationFrameIndex];
 }
 
+//============================================
+// ひよこが食べ物を探す係
+//============================================
+
+export function findNearbyFood(npc, foods) {
+
+  let nearestFood = null;
+  let nearestDistance = Infinity;
+
+  for (const food of foods) {
+
+    const dx = food.x - npc.position.x;
+    const dy = food.y - npc.position.y;
+
+    const distance = Math.hypot(dx, dy);
+
+    // 誘引範囲外なら対象外
+    if (distance > NPCEatConfig.FOOD_DETECTION_RADIUS) {
+      continue;
+    }
+
+    // 一番近い食べ物を選ぶ
+    if (distance < nearestDistance) {
+
+      nearestDistance = distance;
+      nearestFood = food;
+
+    }
+  }
+
+  return nearestFood;
+}
+
+//============================================
+// ひよこがごはんへ向かう係
+//============================================
+
+export function startNPCFoodApproach(npc, food) {
+
+  npc.behavior.type = NPCBehaviorType.FOOD_APPROACH;
+  npc.behavior.foodId = food.id;
+
+  // 目的地を食べ物の位置に設定
+  npc.target.x = food.x;
+  npc.target.y = food.y;
+
+  // 通常歩行の経路は使わない
+  npc.path = [];
+  npc.pathIndex = 0;
+
+  npc.state = NPCState.WALK;
+
+  npc.animationTimer = 0;
+  npc.animationFrameIndex = 0;
+
+  const master = npcMaster[npc.type];
+  npc.frame = master.walkFrames[0];
+}
 
 //===================================
 //ひよこの次の行き先を決める係
@@ -743,7 +802,7 @@ export function tryStartNPCFlee(npc, now, vehicle) {
 //　　　   ひよこたち監督
 //=================================
 export function updateNPCs(
-  npcs, vehicles, now, deltaTime, soundManager) {
+  npcs, vehicles, foods, now, deltaTime, soundManager) {
   for (const npc of npcs) {
     const master = npcMaster[npc.type];
 
@@ -863,6 +922,14 @@ export function updateNPCs(
 
         //バス乗車が始まったらこのフレームの通常処理は終了
         if (npc.behavior.type !== NPCBehaviorType.WANDER) {
+          break;
+        }
+
+        // ごはんを探知する
+        const nearbyFood = findNearbyFood(npc, foods);
+
+        if (nearbyFood) {
+          startNPCFoodApproach(npc, nearbyFood);
           break;
         }
 
@@ -1000,6 +1067,67 @@ export function updateNPCs(
       }
 
       //=================================
+      // ごはんへ向かう
+      //=================================
+      case NPCBehaviorType.FOOD_APPROACH: {
+
+        // 目的の食べ物を探す
+        const food = foods.find(
+          (item) => item.id === npc.behavior.foodId
+        );
+
+        // 食べ物がなくなっていたら通常行動へ
+        if (!food) {
+          npc.behavior.type = NPCBehaviorType.WANDER;
+          npc.behavior.foodId = null;
+          npc.state = NPCState.IDLE;
+          npc.frame = 0;
+          npc.waitUntil = now + 300;
+          break;
+        }
+
+        // 車が近くに来たら逃げる
+        tryStartNPCFlee(npc, now, vehicle);
+
+        if (npc.behavior.type === NPCBehaviorType.FLEE) {
+          break;
+        }
+
+        // 食べ物までの距離
+        const dx = food.x - npc.position.x;
+        const dy = food.y - npc.position.y;
+        const distance = Math.hypot(dx, dy);
+
+        updateNPCDirection(npc, dx, dy);
+
+        // 可食範囲に到着
+        if (distance <= food.eatingRadius) {
+          npc.state = NPCState.IDLE;
+          npc.frame = 0;
+          break;
+        }
+
+        // ごはんへ向かって走る
+        const moveDistance =
+          master.speed *
+          NPCEatConfig.FOOD_APPROACH_SPEED_MULTIPLIER *
+          deltaTime;
+
+        if (moveDistance >= distance) {
+          npc.position.x = food.x;
+          npc.position.y = food.y;
+        } else {
+          npc.position.x += (dx / distance) * moveDistance;
+          npc.position.y += (dy / distance) * moveDistance;
+        }
+
+        updateNPCAnimation(npc, master, deltaTime);
+
+        break;
+      }
+
+
+      //=================================
       // 逃走
       //=================================
       case NPCBehaviorType.FLEE: {
@@ -1014,11 +1142,31 @@ export function updateNPCs(
           npc.position.x = npc.target.x;
           npc.position.y = npc.target.y;
 
+          // ごはんへ向かっている途中だった？
+          if (npc.behavior.foodId) {
+
+            const food = foods.find(
+              (item) => item.id === npc.behavior.foodId
+            );
+
+            if (food) {
+              npc.behavior.type = NPCBehaviorType.FOOD_APPROACH;
+              npc.state = NPCState.WALK;
+
+              npc.animationTimer = 0;
+              npc.animationFrameIndex = 0;
+              npc.frame = master.walkFrames[0];
+
+              break;
+            }
+          }
+
+          // 通常行動へ戻る
           npc.behavior.type = NPCBehaviorType.WANDER;
+          npc.behavior.foodId = null;
           npc.state = NPCState.IDLE;
           npc.frame = 0;
-
-          npc.waitUntil =
+           npc.waitUntil =
             now +
             getRandomNumber(
               300,

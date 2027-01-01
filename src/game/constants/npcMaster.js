@@ -27,6 +27,9 @@ export const NPCBehaviorType = {
   RIDE_BUS: "rideBus",
   EXIT_BUS: "exitBus",
   RECOVER: "recover",
+  FOOD_APPROACH: "foodApproach",
+  FOOD_EAT: "foodEat",
+  FOOD_HAPPY: "foodHappy",
 };
 
 export const NPCDragConfig = {
@@ -46,6 +49,11 @@ export const NPCFleeConfig = {
   AVOID_DISTANCE: 200,       //この距離までバスが来たら逃げる
   FLEE_DISTANCE: 300,        //どれくらい先まで逃げるか
   FLEE_SPEED_MULTIPLIER: 3, //普段の何倍で走るか
+};
+
+export const NPCEatConfig = {
+  FOOD_DETECTION_RADIUS: 720,
+  FOOD_APPROACH_SPEED_MULTIPLIER: 3,
 };
 
 export const NPCRecoverConfig = {

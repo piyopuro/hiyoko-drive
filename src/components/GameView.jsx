@@ -55,6 +55,11 @@ import {
   updateFoodMenu,
   drawFoodMenu,
   drawFoodMenuTab,
+  getTappedMenuFood,
+  startFoodDrop,
+  updateFoodDrops,
+  drawFoodDrops,
+  drawFoodObject,
 } from "../game/others/feeding";
 
 
@@ -428,6 +433,11 @@ function GameView() {
     progress: 0,
   });
 
+  // ごはん管理人
+  const foodDropRef = useRef({
+    animations: [],
+    foods: [],
+  });
 
   //========入力・出力の管理人たち========
 
@@ -1081,17 +1091,10 @@ function GameView() {
       return;
     }
 
-    // ごはんメニュー表示中はマップ操作を開始しない
-    const foodMenu = foodMenuRef.current;
-    if (foodMenu.isOpen || foodMenu.progress > 0) {
-      return;
-    }
-
     // たまごイベント中はマップ操作をしない
     if (eggGameRef.current.event.active) {
       return;
     }
-
 
     // すでに別の指が操作中の場合
     if (activePointerIdRef.current !== null) {
@@ -1143,6 +1146,34 @@ function GameView() {
       y,
       cameraRef.current
     );
+
+    // ごはんメニュー表示中
+    const foodMenu = foodMenuRef.current;
+    const foodMenuVisible = foodMenu.isOpen || foodMenu.progress > 0;
+    if (foodMenuVisible) {
+      const panelRect = getFoodMenuPanelRect(foodMenu);
+      // パネル内部からの操作はメニュー専用
+      if (isPointInsideRect(x, y, panelRect)) {
+        // カメラ操作の担当から外す
+        activePointerIdRef.current = null;
+
+        // カメラドラッグ状態も初期化
+        cameraDragRef.current = {
+          isDragging: false,
+          startX: x,
+          startY: y,
+          lastX: x,
+          lastY: y,
+          velocityX: 0,
+          velocityY: 0,
+          wasDragging: false,
+          edgePushX: 0,
+          edgePushY: 0,
+        };
+
+        return;
+      }
+    }
 
     //ひよこを触っているか判定
     const npc = getTappedNPC(
@@ -2128,14 +2159,47 @@ function GameView() {
       return;
     }
 
-    // ごはんメニューが開いている間は、パネル外タップで閉じる
+    // ごはんメニューが開いている
     if (foodMenuVisible) {
       const panelRect = getFoodMenuPanelRect(foodMenu);
-      if (isPointInsideRect(x, y, panelRect)) {
-        // 現段階ではパネル内に選択項目はまだない
+
+      // 食べ物をタップした？
+      const tappedFood = getTappedMenuFood(
+        x,
+        y,
+        foodMenu
+      );
+
+      if (tappedFood) {
+
+        // マップ中央のワールド座標を取得
+        const targetWorld = screenToWorld(
+          Screen.WIDTH / 2,
+          Screen.HEIGHT / 2,
+          cameraRef.current
+        );
+
+        // 食べ物を飛ばす
+        startFoodDrop(
+          tappedFood.food,
+          tappedFood.x,
+          tappedFood.y,
+          targetWorld,
+          now,
+          foodDropRef.current
+        );
+
+        soundManagerRef.current.play("select01");
+
         return;
       }
 
+      // パネル内なら何もしない
+      if (isPointInsideRect(x, y, panelRect)) {
+        return;
+      }
+
+      // パネル外なら閉じる
       toggleFoodMenu(now, foodMenu);
       return;
     }
@@ -2979,6 +3043,15 @@ function GameView() {
       });
     }
 
+    //ごはんを描画グループに登録
+    for (const food of foodDropRef.current.foods) {
+      drawGroups.push({
+        type: "food",
+        drawY: food.y,
+        object: food,
+      });
+    }
+
     //ひよこカーを描画グループに登録
     trafficCarsRef.current.forEach((car) => {
       let drawY = car.y;
@@ -3108,6 +3181,15 @@ function GameView() {
           );
           break;
 
+        case "food":
+          drawFoodObject(
+            ctx,
+            group.object,
+            imagesRef.current,
+            cameraRef.current
+          );
+          break;
+
         case "trafficCar":
           drawTrafficCar(
             ctx,
@@ -3194,6 +3276,11 @@ function GameView() {
       ctx,
       foodMenuRef.current,
       imagesRef.current.menuTag_f01
+    );
+    drawFoodDrops(
+      ctx,
+      foodDropRef.current,
+      imagesRef.current
     );
 
     //たまごイベント
@@ -3539,6 +3626,7 @@ function GameView() {
         updateNPCs(
           npcsRef.current,
           vehiclesRef.current,
+          foodDropRef.current.foods,
           now,
           deltaTime,
           soundManagerRef.current
@@ -3554,7 +3642,10 @@ function GameView() {
           soundManagerRef.current
         );
         updateVehicleMenu(now, vehicleMenuRef.current);
+
         updateFoodMenu(now, foodMenuRef.current);
+        updateFoodDrops(now, foodDropRef.current);
+
         updateCrossing(now, railwayRef.current.crossing);
         updateTrain(
           now,
@@ -3655,6 +3746,7 @@ function GameView() {
 
       "tEffect01",
       "starEffect01", "starEffect02", "starEffect03",
+      "effectHeart",
 
 
       "tHiyoko", "tCat01", "tCat02", "tCat03",
@@ -3662,7 +3754,7 @@ function GameView() {
       "puddle_01", "puddle_02", "puddle_03", "puddle_04",
       "puddle_05", "puddle_06", "puddle_07", "puddle_08",
 
-      "npcHiyoko01",
+      "npcHiyoko01","npcHiyoko01eat",
       "hiyokoHouse01", "hiyokoHouseDoor01",
 
       "menuBackground01",
@@ -3677,7 +3769,7 @@ function GameView() {
       "eggEventEffect01", "eggEventEffect02",
 
       "menuBackground_f01", "menuTag_f01",
-      "f_onigiri01", "f_cookie", "f_corn",
+      "f_onigiri01", "f_cookie", "f_corn", "f_fish",
 
       "houseInButton", "houseCancelButton",
 
